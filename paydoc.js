@@ -7,7 +7,8 @@
    v7: '납부 내역' → '통장 사진 또는 납부 영수증' · 사진 가리기(칠하기) 기능 뺌, 고른 사진을 확인하고 저장
    v8: '모니터링 메모' → '안심 체크' (온·쿨 안심 체크리스트를 휴대폰으로, 확인자 전자서명)
    v10: 고지서 · 통장/영수증을 온쿨체크로 합침 (한 번 올리면 신호등 판정에 바로 쓰임, 금액·날짜·사용량 후보 읽기)
-   v11: 방문 모드 — 가구별로 수령증 → 고지서 → 통장/영수증 → 안심 체크를 한 화면에 한 단계씩 */
+   v11: 방문 모드 — 가구별로 수령증 → 고지서 → 통장/영수증 → 안심 체크를 한 화면에 한 단계씩
+   v13 (12/1): 고지서 없음 체크 + 사유(버림·분실·자동이체·모바일 고지·관리비에 포함·기타) + 사용량(선택) · 통장/영수증 안내문 변경 */
 (function(){
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -47,10 +48,15 @@ function wizard(x){const s=STEP,lab=Object.fromEntries(K);
   if(s>=4)return `<div class="pd-p wz">${top}<div class="wz-done"><b>${esc(x.elder_name)} 님 ${mon(x.month)}분 완료</b><p class="pd-tip">수령증 · 고지서 · 통장/영수증 · 안심 체크를 모두 받았어요. 복지관에서 확인한 뒤 신호등이 정해져요.</p></div><div class="pd-a"><button type="button" class="btn sec" data-wz="0">처음부터 다시 보기</button><button type="button" class="btn" data-wz="list">다음 가구로</button></div><p class="pd-msg" role="status">${esc(msg)}</p></div>`;
   const k=STEPS[s],dn=!!(x.docs||{})[k];
   return `<div class="pd-p wz">${top}<h3 class="wz-h">${lab[k]}</h3>${item(x,k,lab[k])}
+   ${k==="bill"&&!dn?`<details class="wz-none"><summary>이번 달은 고지서가 없어요</summary><div class="ck-o wz-rs">${["버림","분실","자동이체·모바일 고지","관리비에 포함","기타"].map(o=>`<label class="ck"><input type="radio" name="nb_r" value="${o}"><span>${o}</span></label>`).join("")}</div><textarea data-f="nbr" rows="2" maxlength="200" placeholder="자세한 사유를 적어 주세요 (예: 고지서를 받자마자 버리심)"></textarea><input data-f="nbu" maxlength="30" placeholder="사용량을 알면 적어 주세요 (한전·도시가스 앱 조회, 선택)"><p class="pd-tip">고지서가 없으면 다음 단계의 통장 내역이나 납부 영수증으로 요금을 확인해요.</p><button type="button" class="btn sec" data-wz="nonebill">사유 저장하고 다음</button></details>`:""}
    ${k==="paid"&&!dn?`<details class="wz-none"><summary>이번 달은 통장·영수증이 없어요</summary><textarea data-f="none" rows="2" maxlength="200" placeholder="사유를 적어 주세요 (예: 현금으로 내고 영수증을 잃어버림)"></textarea><button type="button" class="btn sec" data-wz="none">사유 저장하고 다음</button></details>`:""}
    <div class="pd-a wz-nav">${s>0?`<button type="button" class="btn sec" data-wz="${s-1}">이전</button>`:""}${dn?`<button type="button" class="btn" data-wz="${s+1}">다음</button>`:""}</div><p class="pd-msg" role="status">${esc(msg)}</p></div>`}
 async function wz(b){const v=b.dataset.wz,x=L.find(y=>key(y)===open);msg="";
   if(v==="list"){open=null;paint();return}
+  if(v==="nonebill"){if(!x)return;const sm=t=>{const m=$("#pdbox .pd-msg");if(m)m.textContent=t};
+    const r=($('#pdbox [name="nb_r"]:checked')||{}).value||"",t=(($('#pdbox [data-f="nbr"]')||{}).value||"").trim(),u=(($('#pdbox [data-f="nbu"]')||{}).value||"").trim();
+    if(!r){sm("사유를 골라 주세요.");return}if(r==="기타"&&!t){sm("기타 사유를 적어 주세요.");return}
+    b.disabled=true;try{await mark(x,"bill",{none:1,reason:r+(t?" · "+t:""),usage:u});await load();STEP=2;msg="고지서 없음 사유를 저장했어요."}catch(e){msg="저장하지 못했어요: "+e.message}paint();return}
   if(v==="none"){if(!x)return;const t=(($("#pdbox [data-f=\"none\"]")||{}).value||"").trim();if(!t){msg="사유를 적어 주세요.";paint();return}
     b.disabled=true;try{await mark(x,"paid",{none:1,reason:t});await load();STEP=3;msg="사유를 저장했어요."}catch(e){msg="저장하지 못했어요: "+e.message}paint();return}
   STEP=+v;paint();const bx=$("#pdbox");if(bx)bx.scrollIntoView({block:"start"})}
@@ -63,13 +69,13 @@ function item(x,k,l){const d=(x.docs||{})[k],req=need(x.month).includes(k);
     <canvas class="pd-pad" width="600" height="220" aria-label="서명칸"></canvas>
     <div class="pd-a"><button type="button" class="btn sec" data-act="clr">다시 쓰기</button><button type="button" class="btn" data-act="rcpt">서명 완료</button></div></div>`;
   else if(k==="memo")body=chkHTML(x,d&&d.meta&&d.meta.chk?d.meta:null);
-  else body=ckBody(x,k);
+  else body=(d&&d.meta&&d.meta.none?`<p class="pd-tip"><b>없음으로 저장했어요</b> · 사유: ${esc(d.meta.reason||"")}${d.meta.usage?" · 사용량 "+esc(d.meta.usage):""}</p>`:"")+ckBody(x,k);
   return `<div class="pd-it" data-k="${k}"><div class="pd-ih"><b>${l}</b>${st}</div>${body}</div>`}
 /* 온쿨체크 (고지서 · 통장/영수증): 올린 사진은 온쿨체크 증빙으로 저장되어 직원 화면 신호등 판정에 쓰임 */
 const CKK={bill:["고지서"],paid:["영수증","통장 내역"]};
 function ckBody(x,k){if(!(window.CHK&&CHK.wAdd))return `<p class="pd-tip">온쿨체크를 불러오지 못했어요. 새로고침해 주세요.</p>`;
   const k0=CHK.wItems(x.case_id,x.month),its=(k0.items||[]).filter(i=>CKK[k].includes(i.kind)),lock=!!k0.confirmed,me=CHK.me();
-  const tip=k==="bill"?`이번 달 전기·가스(또는 등유) 고지서를 찍어 올려 주세요. 요금과 사용량은 사진에서 찾아 드려요.`:`통장 사진이나 납부 영수증을 찍어 주세요. 통장은 <b>난방비 입금 줄</b>과 <b>요금 출금 줄</b>이 보이게 찍어 주세요.`;
+  const tip=k==="bill"?`이번 달 전기·가스(또는 등유) 고지서를 찍어 올려 주세요. 요금과 사용량은 사진에서 찾아 드려요.`:`다음 중 하나를 찍어 올려 주세요.<br>1. 난방비가 이체된 <b>통장 기록 면</b> (난방비 입금 줄과 요금 출금 줄이 보이게)<br>2. 자녀가 대신 냈거나 은행에서 직접 낸 경우 <b>납부 영수증</b>`;
   return `<p class="pd-tip">${tip}</p>${its.length?`<ul class="pd-ck">${its.map(i=>`<li><span><b>${esc(i.use||"")} ${esc(i.kind)}</b> ${won(i.amount)}${i.date?" · "+md(i.date):""}${i.usage?" · "+esc(i.usage):""}</span><span>${i.file?`<button type="button" class="pd-tl" data-act="ckv" data-path="${esc(i.file)}">보기</button>`:""}${!lock&&i.by===me?`<button type="button" class="pd-tl" data-act="ckd" data-id="${esc(i.id)}">지우기</button>`:""}</span></li>`).join("")}</ul>`:""}
     ${lock?`<p class="pd-tip">복지관이 확인을 마친 달이에요.</p>`:`<button type="button" class="btn sec pd-file" data-act="ckadd">${its.length?"한 장 더 올리기":"사진 올리기"}</button>`}<div class="pd-ckf"></div>`}
 /* 안심 체크 */
@@ -184,7 +190,7 @@ const st=document.createElement("style");st.textContent=`
 #chkw{display:none!important}.wz-bar{display:flex;gap:4px;width:100%;margin-top:4px}.wz-bar i{flex:1;height:6px;border-radius:3px;background:var(--line,#ddd)}.wz-bar i.ok{background:var(--green,#16a06a)}.wz-bar i.cur{background:var(--pri,#4a63e7)}
 .pd-go{padding:0 14px 12px}.pd-go .btn{width:100%;min-height:44px}.wz{background:var(--surface,#fff);border-radius:16px;padding:14px;box-shadow:var(--lift,0 1px 3px rgba(0,0,0,.08))}
 .wz-top{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mute,#666)}.wz-h{margin:6px 0 0;font-size:20px}.wz .pd-it{border-top:0;padding-top:0}.wz .pd-ih b{display:none}
-.wz-done{text-align:center;padding:24px 0 8px}.wz-done b{font-size:19px}.wz-nav .btn{flex:1;min-height:48px}.wz-none summary{cursor:pointer;color:var(--pri,#1769d6);font-size:14px;font-weight:700}.wz-none textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;margin:8px 0}
+.wz-done{text-align:center;padding:24px 0 8px}.wz-done b{font-size:19px}.wz-nav .btn{flex:1;min-height:48px}.wz-none summary{cursor:pointer;color:var(--pri,#1769d6);font-size:14px;font-weight:700}.wz-none textarea{width:100%;box-sizing:border-box;font:inherit;font-size:16px;margin:8px 0}.wz-none input[data-f="nbu"]{width:100%;box-sizing:border-box;font:inherit;font-size:16px;margin:0 0 8px}.wz-rs{margin-top:8px}
 .pd-ck{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.pd-ck li{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:14px;background:var(--soft,#f6f7fb);border-radius:10px;padding:8px 10px}
 .pd-tl{all:unset;cursor:pointer;color:var(--pri,#1769d6);font-weight:700;font-size:13px;padding:4px 6px}.pd-ckf:empty{display:none}
 #pdbox{margin-top:14px;display:flex;flex-direction:column;gap:8px}.pd-head{display:flex;justify-content:space-between;align-items:center}.pd-head span{font-size:13px;color:var(--mute,#666)}
