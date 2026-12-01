@@ -64,14 +64,40 @@ function formHTML(c,r){const p=Object.assign(defaults(c),rec(c)||{});const rad=(
   <label class="py-kw"><input type="checkbox" id="py_kwc"${p.kaswc_at?" checked":""}> 협회 사이트에 입력 완료${p.kaswc_at?` <small>(${esc(String(p.kaswc_at).slice(0,10))})</small>`:""}</label>
   <div class="py-a"><button type="button" class="sbtn pri" data-psave>저장</button><button type="button" class="sbtn" data-prc>수령증 출력</button><button type="button" class="sbtn" data-pcopy>협회 입력용 복사</button><span class="msg">${esc(msg)}</span></div></div>`}
 function pdHTML(c){const m=TABS[tab][0],o=pdOf(c,m),n=pdNeed(m),md2=d=>d?String(d).slice(5,10).replace("-","/"):"";
+  const pp=rec(c)||{},rv=pp.id?`<div class="py-pdr py-rv"><span>담당자 확인</span><span>${pp.docs_ok_at?`<span class="pk">확인 완료</span> ${md2(pp.docs_ok_at)} ${esc(pp.docs_ok_by||"")}${TK.some(k=>o[k]&&String(o[k].at)>String(pp.docs_ok_at))?' · <span class="pw">확인 뒤 새로 올라옴</span>':""}`:'<span class="pw">확인 전</span>'}</span><span>${pp.docs_ok_at?'<button type="button" class="sbtn" data-qundo>확인 취소</button>':`<button type="button" class="sbtn pri" data-qok="${c.id}|${m}">서류 확인 완료</button>`}</span></div>`:"";
   return `<div class="py-pd"><b>${TABS[tab][1]}분 서류</b>${PDK.map(([k,l])=>{const d=o[k],req=n.includes(k);
     const info=d?(k==="rcpt"&&d.meta&&d.meta.rel&&d.meta.rel!=="본인"?`대리(${esc(d.meta.who||d.meta.rel)}) · `:"")+(k==="bill"&&d.meta&&d.meta.usage?esc(d.meta.usage)+" · ":"")+(k==="memo"&&d.meta?(d.meta.alert?'<span class="pn">확인 필요</span> ':"")+esc(d.meta.chk?chkSum(d.meta):String(d.meta.text||"").slice(0,60))+" · "+(typeof d.meta.sig==="string"&&d.meta.sig.startsWith("data:image/png;base64,")?`<img class="py-sig" alt="확인자 서명" src="${esc(d.meta.sig)}"> `:""):"")+md2(d.at)+" "+esc(d.by||""):"";
-    return `<div class="py-pdr"><span>${l}</span><span>${d?(d.meta&&d.meta.none?'<span class="pn">없음</span> 사유: '+esc(d.meta.reason||"")+(d.meta.usage?' · 사용량 '+esc(d.meta.usage):"")+' · ':'<span class="pk">받음</span> ')+info:(req?'<span class="pn">필수 · 아직</span>':'<span class="pm">선택</span>')}</span><span>${d&&k!=="memo"?`<button type="button" class="sbtn" data-pdv="${k}">보기</button>`:""}${d&&k==="memo"&&d.meta&&d.meta.chk?`<button type="button" class="sbtn" data-pdchk>협회 문장 복사</button>`:""}${k==="xfer"?`<label class="sbtn">파일 올리기<input type="file" accept="image/*,application/pdf" data-pdx hidden></label>`:""}</span></div>`}).join("")}</div>`}
+    return `<div class="py-pdr"><span>${l}</span><span>${d?(d.meta&&d.meta.none?'<span class="pn">없음</span> 사유: '+esc(d.meta.reason||"")+(d.meta.usage?' · 사용량 '+esc(d.meta.usage):"")+' · ':'<span class="pk">받음</span> ')+info:(req?'<span class="pn">필수 · 아직</span>':'<span class="pm">선택</span>')}</span><span>${d&&k!=="memo"?`<button type="button" class="sbtn" data-pdv="${k}">보기</button>`:""}${d&&k==="memo"&&d.meta&&d.meta.chk?`<button type="button" class="sbtn" data-pdchk>협회 문장 복사</button>`:""}${k==="xfer"?`<label class="sbtn">파일 올리기<input type="file" accept="image/*,application/pdf" data-pdx hidden></label>`:""}</span></div>`}).join("")}${rv}</div>`}
 function formVal(c){const v=n=>(document.querySelector(`input[name="py_${n}"]:checked`)||{}).value||"";
   return {case_id:c.id,season:"난방",month:TABS[tab][0],amount:String($("#py_amount").value).replace(/[^0-9]/g,""),paid_on:$("#py_paid_on").value,method:v("method"),receipt:v("receipt"),energy:v("energy"),usage:$("#py_usage").value.trim(),note:$("#py_note").value.trim(),kaswc:$("#py_kwc").checked}}
 function kwText(c,p){return [["지원 구분","난방"],["지원 대상 월",TABS[tab][0].replace("-","년 ")+"월"],["지원 금액",String(p.amount||"")],["지급 일자",p.paid_on||""],["지급 방식",p.method||""],["수령증 수취 여부",p.receipt||""],["에너지 비용 주 사용처",p.energy||""],["에너지 사용량",p.usage||""],["지원 상세 내용",p.note||""],["수행 담당자",ME()]].map(([a,b])=>a+"\t"+b).join("\n")}
-function paint(){const v=$("#vw-pay");if(!v)return;const L=rows(),cur=L.find(([c])=>c.id===sel);
-  v.innerHTML=`<div class="py-top"><div class="py-tabs">${TABS.map((t,i)=>`<button type="button" data-ptab="${i}" class="${i===tab?"on":""}">${t[1]} (${t[2]} 지급)</button>`).join("")}</div>
+/* 먼저 확인할 서류 (12/1): 추천 선생님이 올린 월별 서류를 확인할 순서대로 맨 위 카드로 · 4종이 다 오거나 안심 체크 '확인 필요'면 휴대폰 알림(DB 트리거) */
+const TK=["rcpt","bill","paid","memo"],QO={alert:0,ready:1,wip:2,done:3};let qMore=false;
+const qago=t=>{const d=new Date(t),n=new Date(),hm=d.toTimeString().slice(0,5);return isNaN(d)?"":d.toDateString()===n.toDateString()?"오늘 "+hm:(d.getMonth()+1)+"/"+d.getDate()+" "+hm};
+const payOf=(cid,m)=>PAYS.find(x=>x.case_id===cid&&x.month===m&&x.season==="난방")||{};
+function queue(){const G={};PDOCS.forEach(d=>{if(!TK.includes(d.kind))return;const k=d.case_id+"|"+d.month;(G[k]=G[k]||{cid:d.case_id,m:d.month,o:{}}).o[d.kind]=d});
+  const C={},M={};GC().forEach(c=>C[c.id]=c);GR().forEach(x=>M[x.id]=x);
+  return Object.values(G).map(g=>{const c=C[g.cid];if(!c)return null;const r=M[c.referral_id]||{};if(r.is_test)return null;
+    const ds=Object.values(g.o),last=ds.reduce((a,d)=>String(d.at||"")>String(a.at||"")?d:a,{}),n=ds.length,p=payOf(c.id,g.m),ok=!!p.docs_ok_at&&String(p.docs_ok_at)>=String(last.at||""),al=!!(g.o.memo&&g.o.memo.meta&&g.o.memo.meta.alert);
+    return {c,r,m:g.m,o:g.o,n,last,p,al,st:ok?"done":al?"alert":n>=4?"ready":"wip"}}).filter(Boolean)
+   .sort((a,b)=>QO[a.st]-QO[b.st]||String(b.last.at||"").localeCompare(String(a.last.at||"")))}
+const mLab=m=>((TABS.find(t=>t[0]===m)||[0,m])[1]);
+function qCard(q){
+  return `<article class="qc q-${q.st}"><div class="qh"><span class="qb">${q.st==="alert"?"확인 필요":q.st==="ready"?"확인 대기":q.st==="wip"?"올리는 중 "+q.n+"/4":"확인 끝"}</span><b>${esc(q.c.household_code||"")} ${esc(q.r.elder_name||"")}</b><small>${esc(mLab(q.m))}분</small></div>
+  <div class="qd">${PDK.filter(([k])=>TK.includes(k)).map(([k,l])=>{const d=q.o[k],no=d&&d.meta&&d.meta.none;return `<span class="${d?(no?"nn":"y"):"x"}">${d?(no?"없음":"✓"):"–"} ${l}</span>`}).join("")}</div>
+  ${q.al?`<p class="qa">${esc(chkSum(q.o.memo.meta)||"안심 체크에 ‘확인 필요’ 표시")}</p>`:""}
+  <div class="qf"><small>${esc(q.last.by||"")} · ${qago(q.last.at)}</small><span><button type="button" class="sbtn" data-qopen="${q.c.id}|${q.m}">열기</button>${q.st==="alert"||q.st==="ready"?`<button type="button" class="sbtn pri" data-qok="${q.c.id}|${q.m}">확인 완료</button>`:""}</span></div></article>`}
+function qHTML(){const Q=queue(),cnt=s=>Q.filter(q=>q.st===s).length,top=Q.filter(q=>q.st==="alert"||q.st==="ready"),wip=Q.filter(q=>q.st==="wip"),sh=qMore?top:top.slice(0,6);
+  if(!Q.length)return `<section class="qbox"><div class="qtop"><b>먼저 확인할 서류</b><small>추천 선생님이 월별 서류를 올리면 여기 맨 위에 카드로 떠요.</small></div></section>`;
+  return `<section class="qbox"><div class="qtop"><b>먼저 확인할 서류</b><span class="qn"><i class="a">확인 필요 ${cnt("alert")}</i><i class="r">확인 대기 ${cnt("ready")}</i><i class="w">올리는 중 ${wip.length}</i><i class="d">확인 끝 ${cnt("done")}</i></span></div>
+  ${top.length?`<div class="qgrid">${sh.map(qCard).join("")}</div>${top.length>6?`<button type="button" class="sbtn" data-qmore>${qMore?"접기":"카드 "+(top.length-6)+"장 더 보기"}</button>`:""}`:'<p class="qe">지금 확인할 카드가 없어요. 4종이 다 올라오거나 안심 체크에 ‘확인 필요’가 있으면 여기에 떠요.</p>'}
+  ${wip.length?`<details class="qwip"><summary>올리는 중 ${wip.length}가구 · 서류 4종 중 일부만 올라옴</summary><div class="qgrid">${wip.map(qCard).join("")}</div></details>`:""}</section>`}
+function qBadge(){const b=$("#vt-pay");if(!b)return;const n=queue().filter(q=>q.st==="alert"||q.st==="ready").length;b.innerHTML="선정 이후 기록"+(n?` <i class="qcnt">${n}</i>`:"")}
+async function docsOk(cid,m,ok){const n=await R("oncool_ed_pay_docs_ok",{p_token:T(),p_case:cid,p_month:m,p_ok:ok});const i=PAYS.findIndex(x=>x.id===n.id);if(i<0)PAYS.push(n);else PAYS[i]=n}
+function openAt(cid,m){const i=TABS.findIndex(t=>t[0]===m);if(i>=0)tab=i;if(!rows().some(([c])=>c.id===cid))all=true;sel=cid;msg="";paint();const f=$(".py-f");if(f)f.scrollIntoView({block:"start",behavior:"smooth"})}
+async function openCase(cid,m){if(!T())return;show(true);await Promise.all([load(),window.CHK?CHK.ensure().catch(()=>{}):0]);if(!m){const ms=PDOCS.filter(d=>d.case_id===cid).map(d=>d.month).sort();m=ms[ms.length-1]||TABS[tab][0]}openAt(cid,m)}
+function paint(){const v=$("#vw-pay");if(!v)return;const L=rows(),cur=L.find(([c])=>c.id===sel);qBadge();
+  v.innerHTML=`${qHTML()}<div class="py-top"><div class="py-tabs">${TABS.map((t,i)=>`<button type="button" data-ptab="${i}" class="${i===tab?"on":""}">${t[1]} (${t[2]} 지급)</button>`).join("")}</div>
    <label class="py-all"><input type="checkbox" id="py_all"${all?" checked":""}> 선정 전 가구도 미리 보기</label></div>
    ${listHTML(L)}
    <div class="py-a"><button type="button" class="sbtn" data-pbulk>이번 달 지급 기록 일괄 만들기</button><button type="button" class="sbtn" data-pcsv>지급 명단 엑셀 받기</button><button type="button" class="sbtn" data-prcall>수령증 일괄 출력</button><span class="msg">${cur?"":esc(msg)}</span></div>
@@ -119,6 +145,10 @@ function setup(){if($("#vt-pay"))return;const tabs=document.querySelector(".vtab
     if(e.target.matches("[data-pdx]")&&e.target.files[0]){const f=e.target.files[0],cur=rows().find(([c])=>c.id===sel);if(!cur)return;const m=TABS[tab][0];
       try{await BUNDLE.B().upload(cur[0].id,`m/${m}/xfer`,f,f.type||"application/pdf");await R("oncool_ed_pay_doc_mark",{p_token:T(),p_case:cur[0].id,p_month:m,p_kind:"xfer",p_meta:{name:f.name}});await load();msg="이체확인증을 올렸습니다."}catch(x){msg="올리지 못했습니다: "+x.message}paint()}});
   v.addEventListener("click",async e=>{const L=rows();
+    if(e.target.closest("[data-qmore]")){qMore=!qMore;paint();return}
+    const qo=e.target.closest("[data-qopen]");if(qo){const [cid,m]=qo.dataset.qopen.split("|");openAt(cid,m);return}
+    const qk=e.target.closest("[data-qok]");if(qk){const [cid,m]=qk.dataset.qok.split("|");qk.disabled=true;try{await docsOk(cid,m,true);msg=sel===cid?"서류 확인 완료로 표시했습니다.":""}catch(x){alert("확인 처리하지 못했습니다: "+x.message)}paint();return}
+    if(e.target.closest("[data-qundo]")&&sel){try{await docsOk(sel,TABS[tab][0],false);msg="확인을 취소했습니다."}catch(x){alert("취소하지 못했습니다: "+x.message)}paint();return}
     const tb=e.target.closest("[data-ptab]");if(tb){tab=+tb.dataset.ptab;msg="";paint();return}
     const r=e.target.closest("[data-pc]");if(r){sel=r.dataset.pc;msg="";paint();const f=$(".py-f");if(f)f.scrollIntoView({block:"nearest"});return}
     if(e.target.closest("[data-pclose]")){sel=null;msg="";paint();return}
@@ -144,6 +174,19 @@ function setup(){if($("#vt-pay"))return;const tabs=document.querySelector(".vtab
 .py-a{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.py-f{display:flex;flex-direction:column;gap:10px}.py-fh{display:flex;justify-content:space-between;align-items:center}
 .py-g{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;align-items:center;font-size:13.5px}.py-g>span{color:var(--mute);font-weight:700}.py-g input:not([type=radio]){width:auto;min-width:200px;font:inherit}.py-g small{color:var(--mute);margin-left:6px}
 .py-r{display:flex;gap:6px 14px;flex-wrap:wrap}.py-r label,.py-kw{display:flex;flex-direction:row!important;align-items:center;gap:5px;font-weight:600;margin:0}
-@media(max-width:700px){.py-g{grid-template-columns:1fr}}`;document.head.appendChild(st)}
-return {hook(rpcS,tok,getCases,getRows,me){R=rpcS;T=tok;GC=getCases;GR=getRows;ME=me||(()=>"");if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",setup);else setup()}};
+@media(max-width:700px){.py-g{grid-template-columns:1fr}}
+.qbox{background:var(--surface);border-radius:14px;box-shadow:var(--lift);padding:12px 14px;display:flex;flex-direction:column;gap:10px;border-top:3px solid var(--pri)}
+.qtop{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}.qtop>b{font-size:16px}.qtop small{color:var(--mute);font-size:12.5px}
+.qn{display:flex;gap:6px;flex-wrap:wrap}.qn i{font-style:normal;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--bg)}.qn .a{color:#c0392b}.qn .r{color:var(--pri)}.qn .w{color:var(--amber)}.qn .d{color:var(--green)}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.qc{border:1px solid var(--line);border-left:4px solid var(--pri);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;font-size:13px;min-width:0}
+.qc.q-alert{border-left-color:#c0392b;background:color-mix(in srgb,#c0392b 5%,var(--surface))}.qc.q-wip{border-left-color:var(--amber)}.qc.q-done{border-left-color:var(--green)}
+.qh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.qh small{color:var(--mute)}.qb{font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 7px;color:#fff;background:var(--pri)}.q-alert .qb{background:#c0392b}.q-wip .qb{background:var(--amber)}.q-done .qb{background:var(--green)}
+.qd{display:flex;flex-wrap:wrap;gap:4px}.qd span{font-size:11.5px;border-radius:6px;padding:1px 6px;background:var(--bg);color:var(--mute)}.qd .y{color:var(--green);font-weight:700}.qd .nn{color:var(--amber);font-weight:700}
+.qa{margin:0;font-size:12px;color:#c0392b;font-weight:600}
+.qf{display:flex;justify-content:space-between;align-items:center;gap:6px}.qf small{color:var(--mute);font-size:11.5px}.qf span{display:flex;gap:4px}
+.qe{margin:0;color:var(--mute);font-size:13px}.qwip summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--mute)}.qwip[open] summary{margin-bottom:8px}
+.qcnt{font-style:normal;display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:#c0392b;color:#fff;font-size:11px;line-height:18px;text-align:center;margin-left:2px}
+.py-rv{border-top:1px dashed var(--line);padding-top:6px}`;document.head.appendChild(st)}
+return {open:openCase,async prime(){if(!T())return;try{await load();qBadge()}catch(_){}},hook(rpcS,tok,getCases,getRows,me){R=rpcS;T=tok;GC=getCases;GR=getRows;ME=me||(()=>"");if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",setup);else setup()}};
 })();
