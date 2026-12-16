@@ -25,9 +25,9 @@ function badge(c){const s=stOf(c);return s==="wait"?'<span class="pb wt">협회 
 let ACS={};const ac=c=>ACS[c.id]||null,acM=c=>{const a=ac(c);if(a&&a.kind==="현금")return '<span class="pw">현금 지급 · 사유서</span>';return a&&a.no?`${a.kind==="세대원"?"가족("+esc(a.rel||"세대원")+") ":""}${esc(a.bank||"")} ${esc(window.ACCT?ACCT.mask(a.no):"")}${a.st==="읽기만 됨"?' <span class="pw">확인 필요</span>':""}`:'<span class="pn">없음</span>'};
 async function load(){try{PAYS=await R("oncool_ed_payments",{p_token:T()})||[];ACS=await R("oncool_ed_accts",{p_token:T()})||{}}catch(x){msg="불러오지 못했습니다: "+x.message}
   try{PDOCS=await R("oncool_ed_pay_docs",{p_token:T()})||[]}catch(_){PDOCS=[]}}
-/* 월별 서류 (11/25): 추천 선생님이 수령증 서명·고지서·납부 내역·모니터링 메모, 직원이 이체확인증 · 11월분은 수령증·이체확인증만 필수 */
-let PDOCS=[];const PDK=[["rcpt","수령증 서명"],["bill","고지서"],["paid","통장·영수증"],["memo","안심 체크"],["xfer","이체확인증"]];
-const pdNeed=m=>["rcpt","bill","paid","memo","xfer"];
+/* 월별 서류 (11/25): 추천 선생님이 수령증 서명·고지서·납부 내역·모니터링 메모, 직원이 이체확인증 · 12/16 v18: 협회 공지(12/7 수정)·입력 화면에 이체확인증 없음 → 목록에서 뺌 */
+let PDOCS=[];const PDK=[["rcpt","수령증 서명"],["bill","고지서"],["paid","통장·영수증"],["memo","안심 체크"]];
+const pdNeed=m=>["rcpt","bill","paid","memo"];
 const pdOf=(c,m)=>{const o={};PDOCS.filter(d=>d.case_id===c.id&&d.month===m).forEach(d=>o[d.kind]=d);return o};
 /* 12/16 v17: 서류에서 자동으로 정하는 값 · 수령증 수취 = 수령증 서명 파일 · 사용량 = 고지서(또는 없음 사유)에 적은 값 */
 const autoRc=(c,m)=>{const d=pdOf(c,m).rcpt;return d&&!(d.meta&&d.meta.none)?"수취":"미수취"};
