@@ -48,7 +48,8 @@ body.embed #login>div[style]{margin:0!important}
 body.embed #login .btn{width:auto;padding:8px 18px;font-size:14px}
 body.embed #login .err{width:100%}
 tr.tst td{color:var(--mute);background:color-mix(in srgb,var(--mute) 8%,transparent)}tr.tst td b{color:var(--mute)}.tbadge{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:99px;border:1px solid var(--mute);color:var(--mute);vertical-align:1px}
-td.wk .wtel{display:block;margin-top:2px;font-size:12px;color:var(--pri);text-decoration:none;font-weight:600}td.wk b{display:block;font-weight:700}td.wk small{display:block;margin-top:2px;font-size:12px;color:var(--mute)}
+td.etel{display:inline-block;margin-right:8px;font-size:12px;font-weight:600;color:var(--pri);text-decoration:none;white-space:nowrap}.etel.no{color:var(--mute);font-weight:400}.etel.w{color:var(--mute);font-weight:500}.etel.w a{color:var(--pri);font-weight:600;text-decoration:none}.tl{display:block;margin-top:2px;line-height:1.5}td .etel{display:block;margin:2px 0 0}
+.wk .wtel{display:block;margin-top:2px;font-size:12px;color:var(--pri);text-decoration:none;font-weight:600}td.wk b{display:block;font-weight:700}td.wk small{display:block;margin-top:2px;font-size:12px;color:var(--mute)}
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="theme.css?v=1"><link rel="stylesheet" href="card.css?v=9"><meta name="color-scheme" content="light">
@@ -137,7 +138,7 @@ a.sbtn{text-decoration:none;display:inline-block}
 <p class="foot">들어오면 가정방문 기록과 증빙 서류를 고칠 수 있고, 고친 사람 이름이 남아요. 내용은 외부에 공유하지 말아 주세요.</p>
 </div>
 <script src="detail.js?v=12"></script>
-<script src="upd.js?v=1"></script><script src="scan.js?v=7"></script><script src="cases.js?v=58"></script><script src="acct.js?v=3"></script><script src="docdate.js?v=7"></script><script src="sign.js?v=8"></script><script src="judge.js?v=5"></script><script src="annex.js?v=3"></script><script src="bundle.js?v=5"></script><script src="subm.js?v=3"></script><script src="chk.js?v=5"></script><script src="docreq.js?v=6"></script><script src="pay.js?v=19"></script><script src="map.js?v=1"></script><script src="faqs.js?v=1"></script>
+<script src="upd.js?v=1"></script><script src="scan.js?v=7"></script><script src="cases.js?v=59"></script><script src="acct.js?v=3"></script><script src="docdate.js?v=7"></script><script src="sign.js?v=8"></script><script src="judge.js?v=5"></script><script src="annex.js?v=3"></script><script src="bundle.js?v=5"></script><script src="subm.js?v=3"></script><script src="chk.js?v=7"></script><script src="docreq.js?v=6"></script><script src="pay.js?v=20"></script><script src="map.js?v=2"></script><script src="faqs.js?v=1"></script>
 <script>
 const SB="https://ssqktlqwkhvuxduimsyd.supabase.co",KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNzcWt0bHF3a2h2dXhkdWltc3lkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODcxMDY0ODAsImV4cCI6MjEwMjY4MjQ4MH0.YYxe7jJIUw6nq94hsbV0lwXIJXjCERlYOvQAYvL9l2M";
 const $=s=>document.querySelector(s);
@@ -145,6 +146,11 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 let PASS="",rows=[],selId=null;
 /* 추천자 연락처: 눌러서 바로 전화 */
 const telL=p=>{const d=String(p||"").replace(/\D/g,"");if(!/^0\d{8,10}$/.test(d))return "";const f=d.length===11?d.replace(/(\d{3})(\d{4})(\d{4})/,"$1-$2-$3"):d.length===10&&d.startsWith("02")?d.replace(/(\d{2})(\d{4})(\d{4})/,"$1-$2-$3"):d.replace(/(\d{3})(\d{3,4})(\d{4})/,"$1-$2-$3");return `<a class="wtel" href="tel:${d}" onclick="event.stopPropagation()">☎ ${f}</a>`};
+/* 12/18 연락처 늘 보이기: 어느 메뉴에서든 대상자·추천자 옆에 전화번호 (눌러서 전화) */
+const telF=p=>{const d=String(p||"").replace(/\D/g,"");if(!/^0\d{8,10}$/.test(d))return null;return [d,d.length===11?d.replace(/(\d{3})(\d{4})(\d{4})/,"$1-$2-$3"):d.length===10&&d.startsWith("02")?d.replace(/(\d{2})(\d{4})(\d{4})/,"$1-$2-$3"):d.replace(/(\d{2,3})(\d{3,4})(\d{4})/,"$1-$2-$3")]};
+window.TELS={e:r=>{const t=telF((r||{}).phone);return t?`<a class="etel" href="tel:${t[0]}" onclick="event.stopPropagation()">☎ ${t[1]}</a>`:'<span class="etel no">연락처 없음</span>'},
+ w:r=>{if(!r||!r.worker_name)return "";const t=telF(r.worker_phone);return `<span class="etel w">추천 ${esc(r.worker_name)}${t?` <a href="tel:${t[0]}" onclick="event.stopPropagation()">☎ ${t[1]}</a>`:""}</span>`},
+ b:r=>`<span class="tl">${TELS.e(r)}${TELS.w(r)}</span>`};
 const who=r=>`${r.worker_org||"생활지원사"} · ${r.worker_name||""}`;
 const typeOf=r=>r.voucher==="안 받음"?"1":r.voucher==="받았는데 다 씀"?"2":r.voucher==="받는 중"?"3":"?";
 const is4=r=>["기름(등유) 보일러","LPG","연탄"].includes(r.heating);
@@ -179,7 +185,7 @@ function filtered(){const s=$("#fs").value,t=$("#ft").value,q=$("#fq").value.tri
   else if(o==="u")L.sort((a,b)=>((U[a.urgency]??3)-(U[b.urgency]??3))||n(a,b));else if(o==="d")L.sort((a,b)=>k(a.dong,b.dong)||n(a,b));
   return L}
 function render(){const f=filtered();
-  $("#tb").innerHTML=f.map(r=>`<tr data-id="${r.id}" class="${r.id===selId?"sel":""}${r.is_test?" tst":""}" tabindex="0"><td>${r.receipt_no}</td><td>${d(r.created_at)}</td><td><b>${esc(r.elder_name)}</b>${r.is_test?' <span class="tbadge">테스트</span>':""}</td><td>${esc(r.dong)}</td><td>${r.household_size?r.household_size+"명":""}</td><td>${esc(r.income)}</td><td>${tpill(r)}</td><td>${esc(r.heating)}</td><td class="${["없음","압류 우려"].includes(r.account)?"flag":""}">${esc(r.account)}</td><td class="${r.urgency==="상"?"flag":""}">${esc(r.urgency)}</td><td class="wk"><b>${esc(r.worker_name||"")}</b><small>${esc(r.worker_org||"생활지원사")}</small>${telL(r.worker_phone)}</td><td><span class="st s-${esc(r.status)}">${esc(r.status)}</span></td><td>${esc(r.household_code)}</td></tr>`).join("")||'<tr><td colspan="13" style="color:var(--mute)">아직 추천이 없어요.</td></tr>';
+  $("#tb").innerHTML=f.map(r=>`<tr data-id="${r.id}" class="${r.id===selId?"sel":""}${r.is_test?" tst":""}" tabindex="0"><td>${r.receipt_no}</td><td>${d(r.created_at)}</td><td><b>${esc(r.elder_name)}</b>${r.is_test?' <span class="tbadge">테스트</span>':""}${(window.TELS?TELS.e(r):"")}</td><td>${esc(r.dong)}</td><td>${r.household_size?r.household_size+"명":""}</td><td>${esc(r.income)}</td><td>${tpill(r)}</td><td>${esc(r.heating)}</td><td class="${["없음","압류 우려"].includes(r.account)?"flag":""}">${esc(r.account)}</td><td class="${r.urgency==="상"?"flag":""}">${esc(r.urgency)}</td><td class="wk"><b>${esc(r.worker_name||"")}</b><small>${esc(r.worker_org||"생활지원사")}</small>${telL(r.worker_phone)}</td><td><span class="st s-${esc(r.status)}">${esc(r.status)}</span></td><td>${esc(r.household_code)}</td></tr>`).join("")||'<tr><td colspan="13" style="color:var(--mute)">아직 추천이 없어요.</td></tr>';
   {const nt=rows.filter(r=>r.is_test).length;$("#cnt").textContent=`${f.length}건 표시 · 실제 추천 ${rows.length-nt}건`+(nt?` (테스트 ${nt}건 제외)`:"")}
 }
 $("#chpw").onclick=()=>{if($("#pwbox")){$("#pwbox").remove();return}
