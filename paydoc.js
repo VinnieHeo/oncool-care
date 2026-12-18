@@ -8,6 +8,7 @@
    v8: '모니터링 메모' → '안심 체크' (온·쿨 안심 체크리스트를 휴대폰으로, 확인자 전자서명)
    v10: 고지서 · 통장/영수증을 온쿨체크로 합침 (한 번 올리면 신호등 판정에 바로 쓰임, 금액·날짜·사용량 후보 읽기)
    v11: 방문 모드 — 가구별로 수령증 → 고지서 → 통장/영수증 → 안심 체크를 한 화면에 한 단계씩
+   v14 (12/18): 진행 막대를 눌러 단계 이동 · 완료한 단계 '지우고 다시 하기'(확인 한 번 더) · 사진을 다 지우면 단계도 미완료 · 수령증은 '다시 서명하기'로 열기 · 복지관 확인이 끝난 달은 잠금
    v13 (12/1): 고지서 없음 체크 + 사유(버림·분실·자동이체·모바일 고지·관리비에 포함·기타) + 사용량(선택) · 통장/영수증 안내문 변경 */
 (function(){
 const $=s=>document.querySelector(s);
@@ -19,7 +20,7 @@ const mon=m=>Number(m.slice(5,7))+"월";
 const md=d=>d?Number(String(d).slice(5,7))+"/"+Number(String(d).slice(8,10)):"";
 const won=n=>n||n===0?Number(n).toLocaleString("ko-KR")+"원":"";
 const dot=d=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(d||"");return m?`${m[1]}. ${m[2]}. ${m[3]}.`:""};
-let L=[],C=[],open=null,STEP=0,msg="",WANT=false,LOADED=false,MODE="rec";
+let L=[],C=[],open=null,STEP=0,msg="",WANT=false,LOADED=false,MODE="rec",DELK="",RESIGN=false;
 /* 화면 나누기: rec = 추천하기(추천·가정방문 서류), sel = 선정 가구 관리 */
 function mode(m){MODE=m;const h=$("#home");if(!h)return;h.classList.toggle("pd-only",m==="sel");
   const hi=h.querySelector(".hello .hint");if(hi){if(hi.dataset.t0===undefined)hi.dataset.t0=hi.textContent;hi.textContent=m==="sel"?"선정된 가구의 지급 후 서류를 받아 주세요.":hi.dataset.t0}}
@@ -42,10 +43,12 @@ function rowHTML(x){const n=need(x.month),got=n.filter(k=>(x.docs||{})[k]).lengt
   return `<div class="pd-row${done?" ok":""}"><div class="pd-h pd-hl"><span><b>${esc(x.elder_name)}</b> <small>${esc(x.dong||"")}</small></span><span class="pd-b">${done?"완료":`${got}/${n.length}`}</span><span class="pd-s">${mon(x.month)}분 ${won(x.amount)} · 입금 ${md(x.paid_on)}</span><span class="pd-s">${wbar(x,-1)}</span></div><div class="pd-go"><button type="button" class="btn${got&&!done?"":" sec"}" data-pd="${esc(key(x))}">${done?"다시 보기":got?"이어서 하기":"시작하기"}</button></div></div>`}
 const STEPS=["rcpt","bill","paid","memo"];
 function wbar(x,cur){return `<span class="wz-bar">${STEPS.map((k,i)=>`<i class="${(x.docs||{})[k]?"ok":i===cur?"cur":""}"></i>`).join("")}</span>`}
+const SL=["수령증","고지서","통장·영수증","안심 체크"];
+function wnav(x,cur){return `<div class="wz-steps" role="tablist">${STEPS.map((k,i)=>`<button type="button" role="tab" aria-selected="${i===cur}" class="${(x.docs||{})[k]?"ok":""}${i===cur?" cur":""}" data-wz="${i}"><i></i><span>${(x.docs||{})[k]?"✓ ":""}${SL[i]}</span></button>`).join("")}</div>`}
 function firstStep(x){const i=STEPS.findIndex(k=>!(x.docs||{})[k]);return i<0?4:i}
 function wizard(x){const s=STEP,lab=Object.fromEntries(K);
-  const top=`<div class="wz-top"><button type="button" class="pd-tl" data-wz="list">‹ 목록</button><span>${esc(x.elder_name)} · ${mon(x.month)}분${s<4?` · ${s+1}/4`:""}</span></div>${wbar(x,s)}`;
-  if(s>=4)return `<div class="pd-p wz">${top}<div class="wz-done"><b>${esc(x.elder_name)} 님 ${mon(x.month)}분 완료</b><p class="pd-tip">수령증 · 고지서 · 통장/영수증 · 안심 체크를 모두 받았어요. 복지관에서 확인한 뒤 신호등이 정해져요.</p></div><div class="pd-a"><button type="button" class="btn sec" data-wz="0">처음부터 다시 보기</button><button type="button" class="btn" data-wz="list">다음 가구로</button></div><p class="pd-msg" role="status">${esc(msg)}</p></div>`;
+  const top=`<div class="wz-top"><button type="button" class="pd-tl" data-wz="list">‹ 목록</button><span>${esc(x.elder_name)} · ${mon(x.month)}분${s<4?` · ${s+1}/4`:""}</span></div>${wnav(x,s)}<p class="pd-tip wz-hint">단계 이름을 누르면 그 단계로 가요. 끝난 단계도 고칠 수 있어요.</p>`;
+  if(s>=4)return `<div class="pd-p wz">${top}<div class="wz-done"><b>${esc(x.elder_name)} 님 ${mon(x.month)}분 완료</b><p class="pd-tip">수령증 · 고지서 · 통장/영수증 · 안심 체크를 모두 받았어요. 복지관에서 확인한 뒤 신호등이 정해져요.</p></div><p class="pd-tip">고칠 단계가 있으면 위의 단계 이름을 눌러 주세요.</p><div class="pd-a"><button type="button" class="btn sec" data-wz="0">처음부터 다시 보기</button><button type="button" class="btn" data-wz="list">다음 가구로</button></div><p class="pd-msg" role="status">${esc(msg)}</p></div>`;
   const k=STEPS[s],dn=!!(x.docs||{})[k];
   return `<div class="pd-p wz">${top}<h3 class="wz-h">${lab[k]}</h3>${item(x,k,lab[k])}
    ${k==="bill"&&!dn?`<details class="wz-none"><summary>이번 달은 고지서가 없어요</summary><div class="ck-o wz-rs">${["버림","분실","자동이체·모바일 고지","관리비에 포함","기타"].map(o=>`<label class="ck"><input type="radio" name="nb_r" value="${o}"><span>${o}</span></label>`).join("")}</div><textarea data-f="nbr" rows="2" maxlength="200" placeholder="자세한 사유를 적어 주세요 (예: 고지서를 받자마자 버리심)"></textarea><input data-f="nbu" maxlength="30" placeholder="사용량을 알면 적어 주세요 (한전·도시가스 앱 조회, 선택)"><p class="pd-tip">고지서가 없으면 다음 단계의 통장 내역이나 납부 영수증으로 요금을 확인해요.</p><button type="button" class="btn sec" data-wz="nonebill">사유 저장하고 다음</button></details>`:""}
@@ -59,18 +62,20 @@ async function wz(b){const v=b.dataset.wz,x=L.find(y=>key(y)===open);msg="";
     b.disabled=true;try{await mark(x,"bill",{none:1,reason:r+(t?" · "+t:""),usage:u});await load();STEP=2;msg="고지서 없음 사유를 저장했어요."}catch(e){msg="저장하지 못했어요: "+e.message}paint();return}
   if(v==="none"){if(!x)return;const t=(($("#pdbox [data-f=\"none\"]")||{}).value||"").trim();if(!t){msg="사유를 적어 주세요.";paint();return}
     b.disabled=true;try{await mark(x,"paid",{none:1,reason:t});await load();STEP=3;msg="사유를 저장했어요."}catch(e){msg="저장하지 못했어요: "+e.message}paint();return}
-  STEP=+v;paint();const bx=$("#pdbox");if(bx)bx.scrollIntoView({block:"start"})}
+  STEP=+v;DELK="";RESIGN=false;paint();const bx=$("#pdbox");if(bx)bx.scrollIntoView({block:"start"})}
+function delHTML(k){return DELK===k?`<div class="wz-del ask"><b>이 단계에 저장한 내용을 지울까요?</b><span>지우면 이 단계를 처음부터 다시 해야 해요.</span><div class="pd-a"><button type="button" class="btn sec" data-act="delno">취소</button><button type="button" class="btn danger" data-act="delok">지우기</button></div></div>`:`<div class="wz-del"><button type="button" class="pd-tl" data-act="del">이 단계 지우고 다시 하기</button></div>`}
 function item(x,k,l){const d=(x.docs||{})[k],req=need(x.month).includes(k);
   const st=d?`<span class="pd-ok">완료 ${md(d.at)}</span>`:(req?`<span class="pd-need">필수</span>`:`<span class="pd-opt">선택</span>`);
   let body="";
-  if(k==="rcpt")body=`<div class="pd-rc"><p>본인은 ‘온(溫) 앤 쿨(cool)’ 사업 참여 지원가구의 가구원으로서 기관으로부터 아래와 같이 본 사업 참여에 따른 냉·난방비 지원을 받았음을 확인합니다.</p>
+  if(k==="rcpt"&&d&&!RESIGN)body=`<div class="pd-rc"><p class="pd-tip"><b>서명 완료</b> · ${esc(d.meta&&d.meta.rel||"본인")}${d.meta&&d.meta.who?" ("+esc(d.meta.who)+")":""} · ${md(d.at)}</p><div class="pd-a"><button type="button" class="btn sec" data-act="resign">다시 서명하기</button></div></div>`;
+  else if(k==="rcpt")body=`<div class="pd-rc"><p>본인은 ‘온(溫) 앤 쿨(cool)’ 사업 참여 지원가구의 가구원으로서 기관으로부터 아래와 같이 본 사업 참여에 따른 냉·난방비 지원을 받았음을 확인합니다.</p>
     <dl><dt>수령인</dt><dd>${esc(x.elder_name)}</dd><dt>지원구분</dt><dd>난방비 (${mon(x.month)}분)</dd><dt>수령일</dt><dd>${dot(x.paid_on)}</dd><dt>지원금액</dt><dd>${won(x.amount)}</dd><dt>지원기관</dt><dd>${ORG}</dd></dl>
     <div class="pd-q"><label>서명하는 분</label><select data-f="rel"><option>본인</option><option>가족 대리</option><option>기타 대리</option></select><input data-f="who" maxlength="20" placeholder="대리 서명이면 이름과 관계를 적어 주세요" hidden></div>
     <canvas class="pd-pad" width="600" height="220" aria-label="서명칸"></canvas>
     <div class="pd-a"><button type="button" class="btn sec" data-act="clr">다시 쓰기</button><button type="button" class="btn" data-act="rcpt">서명 완료</button></div></div>`;
   else if(k==="memo")body=chkHTML(x,d&&d.meta&&d.meta.chk?d.meta:null);
   else body=(d&&d.meta&&d.meta.none?`<p class="pd-tip"><b>없음으로 저장했어요</b> · 사유: ${esc(d.meta.reason||"")}${d.meta.usage?" · 사용량 "+esc(d.meta.usage):""}</p>`:"")+ckBody(x,k);
-  return `<div class="pd-it" data-k="${k}"><div class="pd-ih"><b>${l}</b>${st}</div>${body}</div>`}
+  return `<div class="pd-it" data-k="${k}"><div class="pd-ih"><b>${l}</b>${st}</div>${body}${d?delHTML(k):""}</div>`}
 /* 온쿨체크 (고지서 · 통장/영수증): 올린 사진은 온쿨체크 증빙으로 저장되어 직원 화면 신호등 판정에 쓰임 */
 const CKK={bill:["고지서"],paid:["영수증","통장 내역"]};
 function ckBody(x,k){if(!(window.CHK&&CHK.wAdd))return `<p class="pd-tip">온쿨체크를 불러오지 못했어요. 새로고침해 주세요.</p>`;
@@ -133,23 +138,31 @@ function maskStart(it,file){const cv=it.querySelector(".pd-mc"),box=it.querySele
 const blobOf=(cv,t,q)=>new Promise(r=>cv.toBlob(r,t,q));
 async function upload(x,k,blob,type){const u=await wefn({action:"upload_url",case_id:x.case_id,doc:`m/${x.month}/${k}`,content_type:type});
   const r=await fetch(u.signedUrl,{method:"PUT",headers:{"Content-Type":type},body:blob});if(!r.ok)throw new Error("업로드 실패 "+r.status);return u.path}
+async function unmark(x,k){await rpc("oncool_w_pay_unmark",{p_token:TOKEN,p_case:x.case_id,p_month:x.month,p_kind:k})}
 async function mark(x,k,meta){await rpc("oncool_w_pay_mark",{p_token:TOKEN,p_case:x.case_id,p_month:x.month,p_kind:k,p_meta:meta})}
 const say=(it,t)=>{const m=it.closest(".pd-p").querySelector(".pd-msg");if(m)m.textContent=t};
 async function act(x,it,a,btn){const k=it.dataset.k;msg="";
   try{btn.disabled=true;
+    if(a==="resign"){RESIGN=true;paint();return}
+    if(a==="del"){DELK=k;paint();return}
+    if(a==="delno"){DELK="";paint();return}
+    if(a==="delok"){await unmark(x,k);DELK="";RESIGN=false;await load();msg="지웠어요. 이 단계를 다시 해 주세요.";paint();return}
     if(a==="clr"){const c=it.querySelector(".pd-pad");c.getContext("2d").clearRect(0,0,c.width,c.height);c._ink=false;btn.disabled=false;return}
     if(a==="undo"){if(MK&&MK.img){const g=MK.cv.getContext("2d");g.drawImage(MK.img,0,0,MK.cv.width,MK.cv.height)}btn.disabled=false;return}
     if(a==="rcpt"){const c=it.querySelector(".pd-pad");if(!c._ink){say(it,"서명을 해 주세요.");btn.disabled=false;return}
       const rel=it.querySelector('[data-f="rel"]').value,who=it.querySelector('[data-f="who"]').value.trim();
       if(rel!=="본인"&&!who){say(it,"대리 서명은 이름과 관계를 적어 주세요.");btn.disabled=false;return}
       const path=await upload(x,"rcpt",await blobOf(c,"image/png"),"image/png");
-      await mark(x,"rcpt",{path,rel,who,signed_at:new Date().toISOString()});msg="수령증 서명을 저장했어요.";STEP=1}
+      await mark(x,"rcpt",{path,rel,who,signed_at:new Date().toISOString()});RESIGN=false;msg="수령증 서명을 저장했어요.";STEP=1}
     if(a==="ckadd"){const box=it.querySelector(".pd-ckf");btn.hidden=true;
       CHK.wAdd(box,x.case_id,x.month,{cam:true,autofill:true,noUsage:k==="paid",kinds:CKK[k],needUsage:k==="bill",count:k==="bill"?false:undefined,amountLabel:k==="bill"?"요금 (고지서 청구 금액)":"낸 금액"},async item=>{
         await mark(x,k,{chk:1,path:item.file,kind:item.kind,use:item.use,amount:item.amount,date:item.date,usage:item.usage});await load();msg=(k==="bill"?"고지서를":"통장 사진·납부 영수증을")+" 저장했어요.";STEP=STEPS.indexOf(k)+1;paint()});
       box.addEventListener("click",e2=>{if(e2.target.closest("[data-ckx]"))btn.hidden=false});btn.disabled=false;return}
     if(a==="ckv"){CHK.view(x.case_id,btn.dataset.path);btn.disabled=false;return}
-    if(a==="ckd"){await CHK.wDel(x.case_id,x.month,btn.dataset.id);msg="지웠어요.";paint();return}
+    if(a==="ckd"){await CHK.wDel(x.case_id,x.month,btn.dataset.id);msg="지웠어요.";
+      const d=(x.docs||{})[k],rest=((CHK.wItems(x.case_id,x.month)||{}).items||[]).filter(i=>CKK[k].includes(i.kind));
+      if(d&&!(d.meta&&d.meta.none)&&!rest.length){try{await unmark(x,k);msg="사진을 다 지워서 이 단계를 다시 해야 해요."}catch(e2){}}
+      await load();paint();return}
     if(a==="chk"){const m=chkRead(it),need=[];
       if(!m.how)need.push("방법");if(!m.t1&&!m.t2)need.push("실내온도");if(!m.vent)need.push("환기");if(!m.told.includes("예방수칙 안내"))need.push("예방수칙 안내");if(!m.note)need.push("특이사항");
       const c=it.querySelector(".pd-pad");if(!c._ink)need.push("확인자 서명");
@@ -166,9 +179,9 @@ async function act(x,it,a,btn){const k=it.dataset.k;msg="";
       const path=await upload(x,k,blob,type);const meta={path};
       if(k==="bill"){meta.usage=it.querySelector('[data-f="usage"]').value.trim();meta.fee=it.querySelector('[data-f="fee"]').value.trim()}
       await mark(x,k,meta);MK=null;msg=(k==="bill"?"고지서를":"통장 사진·납부 영수증을")+" 저장했어요."}
-    await load()}catch(e){msg=/session/.test(e.message)?"다시 로그인해 주세요.":/not_paid/.test(e.message)?"아직 입금 기록이 없는 달이에요.":"저장하지 못했어요: "+e.message}
+    await load()}catch(e){msg=/session/.test(e.message)?"다시 로그인해 주세요.":/not_paid/.test(e.message)?"아직 입금 기록이 없는 달이에요.":/locked/.test(e.message)?"복지관이 서류 확인을 마친 달이라 고칠 수 없어요. 복지관(031-464-9701)에 연락해 주세요.":"저장하지 못했어요: "+e.message;DELK=""}
   paint()}
-document.addEventListener("click",ev=>{const h=ev.target.closest("[data-pd]");if(h){open=h.dataset.pd;const wx=L.find(v=>key(v)===open);STEP=wx?firstStep(wx):0;msg="";MK=null;paint();const bx=$("#pdbox");if(bx)bx.scrollIntoView({block:"start"});return}
+document.addEventListener("click",ev=>{const h=ev.target.closest("[data-pd]");if(h){open=h.dataset.pd;const wx=L.find(v=>key(v)===open);STEP=wx?firstStep(wx):0;msg="";MK=null;DELK="";RESIGN=false;paint();const bx=$("#pdbox");if(bx)bx.scrollIntoView({block:"start"});return}
   const w=ev.target.closest("#pdbox [data-wz]");if(w){wz(w);return}
   const b=ev.target.closest("#pdbox [data-act]");if(!b)return;const it=b.closest(".pd-it"),x=L.find(v=>key(v)===open);if(x&&it)act(x,it,b.dataset.act,b)});
 document.addEventListener("change",ev=>{const f=ev.target.closest("#pdbox [data-file]");if(!f||!f.files[0])return;maskStart(f.closest(".pd-it"),f.files[0])});
@@ -204,7 +217,12 @@ const st=document.createElement("style");st.textContent=`
 .pd-mc{width:100%;height:auto;border-radius:8px;background:#fff}.pd-a{display:flex;gap:8px;flex-wrap:wrap}.pd-a .btn{flex:1;min-height:44px}
 .pd-q{display:flex;flex-direction:column;gap:4px}.pd-q label{font-size:13px;color:var(--mute,#666)}.pd-q select,.pd-q input,.pd-it textarea{font:inherit;font-size:16px}
 .pd-tip{margin:0;font-size:13px;color:var(--mute,#666)}.pd-file{text-align:center;min-height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.pd-msg{margin:0;font-size:13px;font-weight:700;color:var(--pri,#1769d6)}.pd-msg:empty{display:none}`;
+.pd-msg{margin:0;font-size:13px;font-weight:700;color:var(--pri,#1769d6)}.pd-msg:empty{display:none}
+.wz-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px}.wz-steps button{all:unset;cursor:pointer;display:flex;flex-direction:column;gap:4px;align-items:stretch;text-align:center;font-size:12px;color:var(--mute,#666);padding:2px 0 4px;border-radius:6px}
+.wz-steps i{display:block;height:6px;border-radius:3px;background:var(--line,#ddd)}.wz-steps .ok i{background:var(--green,#16a06a)}.wz-steps .ok{color:var(--green,#17864a)}.wz-steps .cur i{background:var(--pri,#4a63e7)}.wz-steps .cur{color:var(--pri,#4a63e7);font-weight:800}
+.wz-steps button:focus-visible{outline:2px solid var(--pri,#1769d6);outline-offset:2px}.wz-hint{margin-top:2px}
+.wz-del{border-top:1px dashed var(--line,#ddd);padding-top:8px;text-align:right}.wz-del.ask{text-align:left;background:#fff5f4;border:1px solid #f3c1bb;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;font-size:14px}.wz-del.ask span{font-size:13px;color:var(--mute,#666)}
+.wz-del .pd-tl{color:#c0392b}.btn.danger{background:#c0392b;border-color:#c0392b;color:#fff}`;
 document.head.appendChild(st);
 addBtn();
 if(TOKEN)setTimeout(()=>{if($("#v-menu")&&!$("#v-menu").hidden)load();else show()},800);
