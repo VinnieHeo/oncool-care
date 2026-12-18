@@ -26,6 +26,7 @@ let ACS={};const ac=c=>ACS[c.id]||null,acM=c=>{const a=ac(c);if(a&&a.kind==="현
 async function load(){try{PAYS=await R("oncool_ed_payments",{p_token:T()})||[];ACS=await R("oncool_ed_accts",{p_token:T()})||{}}catch(x){msg="불러오지 못했습니다: "+x.message}
   try{PDOCS=await R("oncool_ed_pay_docs",{p_token:T()})||[]}catch(_){PDOCS=[]}}
 /* 월별 서류 (11/25): 추천 선생님이 수령증 서명·고지서·납부 내역·모니터링 메모, 직원이 이체확인증 · 12/16 v18: 협회 공지(12/7 수정)·입력 화면에 이체확인증 없음 → 목록에서 뺌 */
+let PDEL="";/* 12/18 v19: 직원도 월별 서류 지우기(확인 한 번 더) */
 let PDOCS=[];const PDK=[["rcpt","수령증 서명"],["bill","고지서"],["paid","통장·영수증"],["memo","안심 체크"]];
 const pdNeed=m=>["rcpt","bill","paid","memo"];
 const pdOf=(c,m)=>{const o={};PDOCS.filter(d=>d.case_id===c.id&&d.month===m).forEach(d=>o[d.kind]=d);return o};
@@ -88,7 +89,7 @@ function pdHTML(c){const m=TABS[tab][0],o=pdOf(c,m),n=pdNeed(m),md2=d=>d?String(
     const info=d?(none?"사유: "+esc(d.meta.reason||"")+(d.meta.usage?" · 사용량 "+esc(d.meta.usage):"")+" · ":"")+(k==="rcpt"&&d.meta&&d.meta.rel&&d.meta.rel!=="본인"?`대리(${esc(d.meta.who||d.meta.rel)}) · `:"")+(k==="bill"&&d.meta&&d.meta.usage?esc(d.meta.usage)+" · ":"")+(k==="memo"&&d.meta?esc(d.meta.chk?chkSum(d.meta):String(d.meta.text||"").slice(0,60))+" · ":"")+md2(d.at)+" "+esc(d.by||""):(req?"필수":"선택");
     const sig=k==="memo"&&d&&d.meta&&typeof d.meta.sig==="string"&&d.meta.sig.startsWith("data:image/png;base64,")?`<img class="py-sig" alt="확인자 서명" src="${esc(d.meta.sig)}">`:"";
     const chip=d?(alert?'<span class="py-c wt">확인 필요</span>':none?'<span class="py-c wt">없음</span>':'<span class="py-c ok">받음</span>'):(req?'<span class="py-c no">아직</span>':'<span class="py-c">선택</span>');
-    return `<div class="py-pdr"><span class="py-pl">${l}<small${!d&&req?' class="pn"':""}>${info}</small></span>${sig}${chip}<span>${d&&k!=="memo"?`<button type="button" class="sbtn" data-pdv="${k}">보기</button>`:""}${d&&k==="memo"&&d.meta&&d.meta.chk?`<button type="button" class="sbtn" data-pdchk>문장 복사</button>`:""}${k==="xfer"?`<label class="sbtn">${d?"다시 올리기":"올리기"}<input type="file" accept="image/*,application/pdf" data-pdx hidden></label>`:""}</span></div>`}).join("")}${rv}</div>`}
+    return `<div class="py-pdr"><span class="py-pl">${l}<small${!d&&req?' class="pn"':""}>${info}</small></span>${sig}${chip}<span>${d&&k!=="memo"?`<button type="button" class="sbtn" data-pdv="${k}">보기</button>`:""}${d&&k==="memo"&&d.meta&&d.meta.chk?`<button type="button" class="sbtn" data-pdchk>문장 복사</button>`:""}${k==="xfer"?`<label class="sbtn">${d?"다시 올리기":"올리기"}<input type="file" accept="image/*,application/pdf" data-pdx hidden></label>`:""}${d?(PDEL===k?`<button type="button" class="sbtn" data-pddelno>취소</button><button type="button" class="sbtn dz" data-pddelok="${k}">지우기 확인</button>`:`<button type="button" class="sbtn" data-pddel="${k}">지우기</button>`):""}</span></div>`}).join("")}${rv}</div>`}
 function formVal(c){const v=n=>(document.querySelector(`input[name="py_${n}"]:checked`)||{}).value||"";
   return {case_id:c.id,season:"난방",month:TABS[tab][0],amount:String($("#py_amount").value).replace(/[^0-9]/g,""),amtUnl:!$("#py_amount").readOnly,paid_on:$("#py_paid_on").value,method:v("method"),receipt:v("receipt"),energy:v("energy"),usage:$("#py_usage").value.trim(),note:$("#py_note").value.trim(),kaswc:$("#py_kwc").checked}}
 function kwText(c,p){return [["지원 구분","난방"],["지원 대상 월",TABS[tab][0].replace("-","년 ")+"월"],["지원 금액",String(p.amount||"")],["지급 일자",p.paid_on||""],["지급 방식",p.method||""],["수령증 수취 여부",p.receipt||""],["에너지 비용 주 사용처",p.energy||""],["에너지 사용량",p.usage||""],["지원 상세 내용",p.note||""],["수행 담당자",ME()]].map(([a,b])=>a+"\t"+b).join("\n")}
@@ -175,7 +176,7 @@ function setup(){if($("#vt-pay"))return;const tabs=document.querySelector(".vtab
     const qk=e.target.closest("[data-qok]");if(qk){const [cid,m]=qk.dataset.qok.split("|");qk.disabled=true;try{await docsOk(cid,m,true);msg=sel===cid?"서류 확인 완료로 표시했습니다.":""}catch(x){alert("확인 처리하지 못했습니다: "+x.message)}paint();return}
     if(e.target.closest("[data-qundo]")&&sel){try{await docsOk(sel,TABS[tab][0],false);msg="확인을 취소했습니다."}catch(x){alert("취소하지 못했습니다: "+x.message)}paint();return}
     const tb=e.target.closest("[data-ptab]");if(tb){tab=+tb.dataset.ptab;msg="";paint();return}
-    const r=e.target.closest("[data-pc]");if(r){sel=r.dataset.pc;msg="";paint();return}
+    const r=e.target.closest("[data-pc]");if(r){sel=r.dataset.pc;msg="";PDEL="";paint();return}
     if(e.target.closest("[data-pclose]")){sel=null;msg="";paint();return}
     const cur=L.find(([c])=>c.id===sel);
     if(e.target.closest("[data-psave]")&&cur){const fv=formVal(cur[0]),dA=due(cur[0]),pm=e.target.closest(".py-foot").querySelector(".msg");
@@ -184,6 +185,10 @@ function setup(){if($("#vt-pay"))return;const tabs=document.querySelector(".vtab
     const ul=e.target.closest("[data-punl]");if(ul){const k=ul.dataset.punl,i=$("#py_"+k);if(i){i.readOnly=false;i.focus();i.select&&i.select()}if(k==="amount"){const w=$("#py_arw");if(w)w.hidden=false}ul.remove();return}
     const us=e.target.closest("[data-puse]");if(us){const i=$("#py_usage");if(i)i.value=us.dataset.puse;us.parentNode.remove();return}
     if(e.target.closest("[data-prc]")&&cur){printRc([cur]);return}
+    const pdd=e.target.closest("[data-pddel]");if(pdd&&cur){PDEL=pdd.dataset.pddel;msg=`${(PDK.find(x=>x[0]===PDEL)||[0,PDEL])[1]}을(를) 지울까요? ‘지우기 확인’을 누르면 지워지고 추천 선생님이 다시 올려야 해요.`;paint();return}
+    if(e.target.closest("[data-pddelno]")){PDEL="";msg="";paint();return}
+    const pdk=e.target.closest("[data-pddelok]");if(pdk&&cur){const k=pdk.dataset.pddelok,m=TABS[tab][0];pdk.disabled=true;
+      try{await R("oncool_ed_pay_doc_unmark",{p_token:T(),p_case:cur[0].id,p_month:m,p_kind:k});await load();msg=`${(PDK.find(x=>x[0]===k)||[0,k])[1]}을(를) 지웠습니다.`+(k==="rcpt"?" 수령증은 ‘미수취’로 바뀌었어요.":"")}catch(x){msg="지우지 못했습니다: "+x.message}PDEL="";paint();return}
     if(e.target.closest("[data-pdchk]")&&cur){const d=pdOf(cur[0],TABS[tab][0]).memo;try{await navigator.clipboard.writeText(chkText(d.meta,d.by));msg="협회 모니터링 문장을 복사했습니다."}catch(_){msg="복사하지 못했습니다."}paint();return}
     const pv=e.target.closest("[data-pdv]");if(pv&&cur){const dd=pdOf(cur[0],TABS[tab][0])[pv.dataset.pdv];if(dd&&dd.meta&&dd.meta.chk&&dd.meta.path&&window.CHK&&CHK.view){CHK.view(cur[0].id,dd.meta.path);return}const w=window.open("","_blank");try{const u=await pdOpen(cur[0],TABS[tab][0],pv.dataset.pdv);if(w)w.location=u;else location.href=u}catch(x){if(w)w.close();msg=x.message;paint()}return}
     if(e.target.closest("[data-pcopy]")&&cur){const t=kwText(cur[0],formVal(cur[0]));try{await navigator.clipboard.writeText(t);msg="복사했습니다."}catch(_){msg="복사하지 못했습니다."}const m=e.target.parentNode.querySelector(".msg");if(m)m.textContent=msg;return}
@@ -224,6 +229,7 @@ function setup(){if($("#vt-pay"))return;const tabs=document.querySelector(".vtab
 .qe{margin:0;color:var(--mute);font-size:13px}.qwip summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--mute)}.qwip[open] summary{margin-bottom:8px}
 .qcnt{font-style:normal;display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:#c0392b;color:#fff;font-size:11px;line-height:18px;text-align:center;margin-left:2px}
 .py-rv{border-bottom:none}
+.sbtn.dz{background:#c0392b;border-color:#c0392b;color:#fff}
 .py-dr{position:fixed;top:0;right:0;bottom:0;width:min(760px,100vw);z-index:60;overflow-y:auto;overscroll-behavior:contain;background:var(--surface);box-shadow:-14px 0 36px rgba(0,0,0,.18);border-left:1px solid var(--line);padding:16px 18px 0;padding-top:max(16px,env(safe-area-inset-top,0px))}
 .py-dr .py-f{box-shadow:none;border:0;border-radius:0;background:transparent;padding:0;margin:0;max-width:none}.py-dr .py-foot{padding-bottom:12px}
 @media(min-width:1200px){.py-dr{width:min(760px,54vw)}#vw-pay.dr-on{margin-right:min(760px,54vw)}}
